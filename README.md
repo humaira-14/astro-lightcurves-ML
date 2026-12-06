@@ -1,5 +1,5 @@
 # Machine Learning for Astronomical Light Curves
-
+This is an older projected from a training offered by the University of Sydney called Data Analysis in Astronomy. It has been edited and reuploaded on this git.
 Deep learning for time-domain astronomy: a **temporal CNN** and a **Transformer** that classify irregularly sampled light curves. The project also covers **transient detection**, **periodic-signal detection**, **anomaly detection** on a class never seen in training, and **Bayesian uncertainty estimation** with Monte Carlo dropout.
 
 All code runs on a laptop CPU. Every number below is reproduced by `python run_pipeline.py`.
