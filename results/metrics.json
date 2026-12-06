@@ -1,0 +1,122 @@
+{
+  "config": {
+    "n_per_class": 1200,
+    "n_ood": 500,
+    "epochs": 20,
+    "mc_samples": 30,
+    "seed": 42,
+    "out": "results",
+    "quick": false
+  },
+  "classification": {
+    "Random forest (global features only)": {
+      "accuracy": 0.9861111111111112,
+      "macro_f1": 0.9860765005058445
+    },
+    "Temporal CNN": {
+      "accuracy": 0.9851851851851852,
+      "macro_f1": 0.9851796623239911,
+      "per_class_f1": {
+        "constant": 0.997229916897507,
+        "rr_lyrae": 0.9668508287292817,
+        "cepheid": 0.9608938547486033,
+        "eclipsing_binary": 0.9888888888888889,
+        "supernova": 0.9972144846796658,
+        "agn": 1.0
+      },
+      "train_minutes": 7.0114036202430725,
+      "parameters": 143174
+    },
+    "Transformer": {
+      "accuracy": 0.9685185185185186,
+      "macro_f1": 0.9684979138705526,
+      "per_class_f1": {
+        "constant": 0.9643835616438357,
+        "rr_lyrae": 0.967032967032967,
+        "cepheid": 0.9659090909090909,
+        "eclipsing_binary": 0.9695290858725761,
+        "supernova": 0.9861495844875346,
+        "agn": 0.957983193277311
+      },
+      "train_minutes": 28.490338242053987,
+      "parameters": 119430
+    }
+  },
+  "uncertainty": {
+    "Temporal CNN": {
+      "mc_dropout_accuracy": 0.9861111111111112,
+      "ece": {
+        "Deterministic": 0.01661662746358803,
+        "MC dropout": 0.025474508023924293,
+        "Temperature scaled (T=0.81)": 0.008905105347986539
+      },
+      "temperature": 0.8147666454315186,
+      "accuracy_rejecting_10pct_most_uncertain": 0.9979423868312757,
+      "accuracy_rejecting_20pct_most_uncertain": 0.9988425925925926
+    },
+    "Transformer": {
+      "mc_dropout_accuracy": 0.9722222222222222,
+      "ece": {
+        "Deterministic": 0.028317426945324294,
+        "MC dropout": 0.04510955344195717,
+        "Temperature scaled (T=0.81)": 0.014697855021114668
+      },
+      "temperature": 0.810815155506134,
+      "accuracy_rejecting_10pct_most_uncertain": 0.9907407407407407,
+      "accuracy_rejecting_20pct_most_uncertain": 0.9965277777777778
+    }
+  },
+  "anomaly_detection_auroc": {
+    "Temporal CNN": {
+      "Max softmax": 0.5722166666666666,
+      "MC predictive entropy": 0.5703481481481482,
+      "MC mutual information": 0.6115055555555555,
+      "Mahalanobis (embedding)": 0.5447166666666666,
+      "Isolation Forest (embedding)": 0.6940092592592593
+    },
+    "Transformer": {
+      "Max softmax": 0.5844953703703704,
+      "MC predictive entropy": 0.5706166666666667,
+      "MC mutual information": 0.6011407407407408,
+      "Mahalanobis (embedding)": 0.6727240740740741,
+      "Isolation Forest (embedding)": 0.8413685185185185
+    }
+  },
+  "period_recovery": {
+    "cepheid": {
+      "exact": 1.0,
+      "half": 0.0,
+      "double": 0.0,
+      "miss": 0.0
+    },
+    "eclipsing_binary": {
+      "exact": 0.044444444444444446,
+      "half": 0.8444444444444444,
+      "double": 0.0,
+      "miss": 0.1111111111111111
+    },
+    "rr_lyrae": {
+      "exact": 1.0,
+      "half": 0.0,
+      "double": 0.0,
+      "miss": 0.0
+    },
+    "periodic_vs_nonperiodic_auroc_from_fap": 0.9079698216735255
+  },
+  "transient_detection": {
+    "auroc": 0.9963513071895425,
+    "threshold": 6.511675673136364,
+    "flag_rate_by_class": {
+      "constant": 0.0,
+      "rr_lyrae": 0.0,
+      "cepheid": 0.0,
+      "eclipsing_binary": 0.0,
+      "supernova": 0.9833333333333333,
+      "agn": 0.25555555555555554,
+      "microlensing": 0.978
+    },
+    "false_positive_rate_test": 0.051111111111111114,
+    "median_peak_time_error_days": 1.8135511459574616
+  },
+  "runtime_minutes": 46.781707660357156
+}
