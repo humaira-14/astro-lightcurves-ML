@@ -1,32 +1,36 @@
 # Machine Learning for Astronomical Light Curves
-This is an older projected from a training offered by the University of Sydney called Data Analysis in Astronomy. It has been edited and reuploaded on this git.
-Deep learning for time-domain astronomy: a **temporal CNN** and a **Transformer** that classify irregularly sampled light curves. The project also covers **transient detection**, **periodic-signal detection**, **anomaly detection** on a class never seen in training, and **Bayesian uncertainty estimation** with Monte Carlo dropout.
 
-All code runs on a laptop CPU. Every number below is reproduced by `python run_pipeline.py`.
+This project started as part of the *Data Analysis in Astronomy* training offered by the University of Sydney. I have since modified and extended the original project, exploring different machine-learning approaches to the analysis of astronomical light curves.
+
+The main focus is the classification of variable astronomical sources using a temporal Convolutional Neural Network (CNN) and a Transformer. I also implemented methods for detecting transient events, identifying periodic signals and finding objects that do not belong to the classes seen during training. In addition, I explored model uncertainty and calibration using Monte Carlo dropout.
+
+All experiments can be run on a laptop CPU. The results below can be reproduced using `python run_pipeline.py`.
 
 ![Example light curves](results/figures/example_light_curves.png)
 
 ## Results
 
-The test set has 1,080 light curves from 6 known classes and 500 microlensing events from a class the models never saw. All light curves are simulated (see [Data](#data)).
+The test set contains 1,080 light curves from six known classes and 500 microlensing events, which are kept separate from the training classes. All light curves are simulated (see [Data](#data)).
 
 | Task | Method | Result |
 |---|---|---|
-| Classification, 6 classes | Temporal CNN (143k parameters) | **98.5 %** accuracy, macro-F1 0.985 |
-| | Transformer (119k parameters) | **96.9 %** accuracy, macro-F1 0.969 |
-| | Random forest on global features only (baseline) | 98.6 % accuracy |
-| Bayesian uncertainty | MC dropout, 30 samples (CNN) | Accuracy rises from 98.6 % to **99.8 %** when the 10 % most uncertain objects are rejected |
-| Calibration | Temperature scaling | Expected calibration error: CNN 1.7 % → **0.9 %**, Transformer 2.8 % → **1.5 %** |
+| Classification, 6 classes | Temporal CNN (143k parameters) | **98.5%** accuracy, macro-F1 0.985 |
+| | Transformer (119k parameters) | **96.9%** accuracy, macro-F1 0.969 |
+| | Random forest using global features (baseline) | 98.6% accuracy |
+| Bayesian uncertainty | MC dropout, 30 samples (CNN) | Accuracy increases from 98.6% to **99.8%** when the 10% most uncertain objects are rejected |
+| Calibration | Temperature scaling | Expected calibration error: CNN 1.7% → **0.9%**, Transformer 2.8% → **1.5%** |
 | Anomaly detection (unseen microlensing class) | Isolation Forest on Transformer embeddings | **AUROC 0.84** (MC mutual information 0.60, max-softmax 0.58) |
-| Periodic signals | Lomb–Scargle with false-alarm probability | Periodic vs non-periodic AUROC 0.91; RR Lyrae and Cepheid periods recovered **100 %** exactly (within 1 %) |
-| Transient events | Sliding-window significance detector | **AUROC 0.996**; 98 % of supernovae and microlensing events flagged at a 5 % false-positive rate; median peak-time error **1.8 days** |
+| Periodic signals | Lomb–Scargle with false-alarm probability | Periodic vs non-periodic AUROC 0.91; RR Lyrae and Cepheid periods recovered **100%** within 1% |
+| Transient events | Sliding-window significance detector | **AUROC 0.996**; 98% of supernovae and microlensing events flagged at a 5% false-positive rate; median peak-time error 1.8 days |
 
-### Findings
+### Observations
 
-- **Accuracy:** the hand-crafted periodogram features are already very informative on this data, so the random forest baseline matches the neural networks. What the networks add is **calibrated uncertainty** and a **learned representation** that separates unseen classes much better than softmax confidence does.
-- **Anomaly detection:** softmax confidence, and even the MC-dropout uncertainty measures, are weak detectors of unseen classes (AUROC about 0.6). The classifiers are confidently wrong about microlensing because they map it onto the supernova class. Density-based scores on the embedding work far better (AUROC 0.84).
-- **Eclipsing binaries:** the Lomb–Scargle peak usually falls at **half** the true period (84 % of cases), because the primary and secondary eclipses look alike. This is a known property of the method; a box-least-squares or two-harmonic periodogram would fix it.
-- **Transient false alarms:** the transient detector also flags 26 % of AGN, because a large stochastic excursion of a damped random walk can look like a single event. The classifier separates the two.
+A few results were particularly interesting:
+
+- **Classification:** The random forest performs slightly better than the neural networks on this dataset. This is likely because the hand-crafted periodogram features already contain useful information for distinguishing the simulated classes. The neural networks also provide learned representations that can be used for further analysis.
+- **Anomaly detection:** Softmax confidence and MC-dropout uncertainty are not particularly effective at identifying the unseen microlensing class (AUROC around 0.6). The classifiers often assign these events to the supernova class with high confidence. Using Isolation Forest on the learned Transformer embeddings gives a better result (AUROC 0.84).
+- **Eclipsing binaries:** In 84% of cases, the strongest Lomb–Scargle peak corresponds to half the true period. This happens because the primary and secondary eclipses can look similar. A box-least-squares or multi-harmonic periodogram could help address this.
+- **Transient detection:** The detector also flags 26% of AGN as transients. Large stochastic variations in AGN light curves can resemble individual transient events. The classifier helps distinguish between these cases.
 
 | Confusion matrices | Anomaly detection |
 |---|---|
@@ -37,12 +41,14 @@ The test set has 1,080 light curves from 6 known classes and 500 microlensing ev
 | ![](results/figures/reliability_diagram.png) | ![](results/figures/selective_accuracy.png) |
 
 ![Period recovery](results/figures/period_recovery.png)
+
 ![Transient detection](results/figures/transient_detection.png)
 
 ## Methods
 
 ### Data
-Light curves are generated by [`lcml/simulate.py`](lcml/simulate.py) from physical or phenomenological models:
+
+The light curves are generated using [`lcml/simulate.py`](lcml/simulate.py). The simulation includes seven types of astronomical sources:
 
 | Class | Model |
 |---|---|
@@ -54,71 +60,116 @@ Light curves are generated by [`lcml/simulate.py`](lcml/simulate.py) from physic
 | AGN | Damped random walk (Ornstein–Uhlenbeck), τ = 50–500 d |
 | Microlensing (held out) | Paczyński (1986) point-lens magnification with blending |
 
-The simulated survey runs for 1,000 days. Light curves have 80–200 epochs, with nightly observing windows and yearly seasonal gaps. Photometric errors depend on magnitude (about 0.01 mag when bright, 0.05 mag at m = 19), and 0.5 % of points are outliers. The splits are 70 / 15 / 15 for train, validation and test, with independent random seeds.
+The simulated survey covers 1,000 days. Each light curve contains 80–200 observations, including nightly observing windows and seasonal gaps. Photometric uncertainties depend on the source magnitude (approximately 0.01 mag for bright sources and 0.05 mag at m = 19), with 0.5% of observations treated as outliers.
 
-### Inputs
-Each light curve becomes a padded sequence of up to 200 observations. Each observation carries six features: time, log time gap, magnitude offset, uncertainty, and the sine and cosine of its phase at the best Lomb–Scargle period. The phase features are a physics-informed input. Each light curve also gets nine global features: period, periodogram power, log false-alarm probability, amplitude, standard deviation, skewness, fraction of points beyond 1σ, number of observations and median error.
+The data are divided into training, validation and test sets using a 70/15/15 split with independent random seeds.
 
-### Models ([`lcml/models.py`](lcml/models.py))
-- **Temporal CNN:** five pre-norm residual blocks with dilated 1D convolutions (dilations 1–16, receptive field about 125 observations), masked mean and max pooling, and an MLP head.
-- **Transformer:** three encoder layers (4 heads, d = 64) with a **continuous-time sinusoidal encoding** of the actual observation times (periods 0.1–2000 d) instead of index positions. This lets attention handle irregular gaps directly. Padding is masked throughout; a unit test checks that padded values cannot change predictions.
-- Training uses AdamW, a cosine learning-rate schedule, gradient clipping, and early stopping on validation loss.
+### Input features
 
-### Uncertainty ([`lcml/uncertainty.py`](lcml/uncertainty.py))
-- **MC dropout** (Gal & Ghahramani 2016) approximates the posterior predictive with 30 stochastic forward passes. Predictive entropy is split into aleatoric uncertainty (expected entropy) and epistemic uncertainty (mutual information).
-- **Calibration** is measured with expected calibration error (ECE) and reliability diagrams, and improved with temperature scaling (Guo et al. 2017) fitted on the validation set.
+Each light curve is represented as a padded sequence of up to 200 observations. Six features are used for each observation: time, log time gap, magnitude offset, measurement uncertainty, and the sine and cosine of the phase calculated from the best Lomb–Scargle period.
+
+In addition to the time-series input, nine global features are extracted: period, periodogram power, log false-alarm probability, amplitude, standard deviation, skewness, fraction of points beyond 1σ, number of observations and median measurement error.
+
+### Classification models ([`lcml/models.py`](lcml/models.py))
+
+I implemented two neural-network architectures:
+
+- **Temporal CNN:** Five pre-normalised residual blocks with dilated 1D convolutions (dilations 1–16 and a receptive field of approximately 125 observations). Masked mean and max pooling are used before the final MLP classification head.
+- **Transformer:** Three encoder layers with four attention heads and an embedding dimension of 64. Instead of using the observation index, the model uses a continuous-time sinusoidal encoding based on the actual observation times. This allows it to account for irregular sampling intervals.
+
+Padding is masked throughout both architectures. A unit test checks that changing padded values does not affect the predictions.
+
+Both models are trained using AdamW, a cosine learning-rate schedule, gradient clipping and early stopping based on validation loss.
+
+### Uncertainty and calibration ([`lcml/uncertainty.py`](lcml/uncertainty.py))
+
+I used Monte Carlo dropout to investigate how confident the CNN is in its predictions. The method uses 30 stochastic forward passes to estimate predictive uncertainty.
+
+The predictive entropy is separated into aleatoric uncertainty (expected entropy) and epistemic uncertainty (mutual information), following Gal and Ghahramani (2016).
+
+Model calibration is evaluated using expected calibration error (ECE) and reliability diagrams. I also implemented temperature scaling, following Guo et al. (2017), with the temperature fitted on the validation set.
 
 ### Anomaly detection ([`lcml/anomaly.py`](lcml/anomaly.py))
-Five anomaly scores are compared on a class held out from training:
-- maximum softmax probability
+
+To test how the models respond to an object class not included in training, microlensing events are held out during model training.
+
+Five approaches are compared:
+
+- Maximum softmax probability
 - MC predictive entropy
 - MC mutual information
-- class-conditional Mahalanobis distance (Lee et al. 2018) on the penultimate-layer embedding
-- Isolation Forest on the same embedding
+- Class-conditional Mahalanobis distance (Lee et al. 2018) using the penultimate-layer embeddings
+- Isolation Forest applied to the same embeddings
+
+The aim is to investigate whether the learned representations can help identify objects that do not belong to any of the known classes.
 
 ### Periodicity ([`lcml/periodicity.py`](lcml/periodicity.py))
-- A vectorised Lomb–Scargle periodogram computes trigonometric functions once and updates the rest by complex multiplication on a uniform frequency grid. It is about 17× faster than `scipy.signal.lombscargle` and matches it to 1e-12; a unit test checks this.
-- An analytic false-alarm probability is computed in log space, so very significant peaks do not underflow.
 
-### Transients ([`lcml/transients.py`](lcml/transients.py))
-- The detector sums clipped brightening significance over 60-day windows, measured against a robust baseline (median and MAD). Persistent variability inflates the MAD and is suppressed; a one-off event stands out.
-- The detection threshold is set for a 5 % false-positive rate on the validation set.
+Period finding is performed using a vectorised Lomb–Scargle periodogram. Trigonometric functions are calculated once and updated using complex multiplication on a uniform frequency grid.
 
-## Usage
+This implementation is approximately 17 times faster than `scipy.signal.lombscargle` and agrees with it to 1e-12. A unit test checks the numerical agreement.
+
+An analytic false-alarm probability is also calculated in log space to avoid numerical underflow for highly significant peaks.
+
+### Transient detection ([`lcml/transients.py`](lcml/transients.py))
+
+The transient detector searches for significant brightening events within 60-day sliding windows.
+
+The significance is measured relative to a robust baseline calculated using the median and median absolute deviation (MAD). This helps suppress persistent variability while retaining isolated brightening events.
+
+The detection threshold is selected using the validation set to give a 5% false-positive rate.
+
+## Running the project
+
+Install the required packages and run the pipeline:
 
 ```bash
 pip install -r requirements.txt
-python run_pipeline.py            # full run: simulate, train, evaluate, figures (~45 min on a laptop CPU)
-python run_pipeline.py --quick    # small smoke test
-python run_pipeline.py --resume   # re-evaluate using trained weights in results/models/
-pytest -q                         # unit tests
+
+# Full pipeline: simulation, training, evaluation and figures
+python run_pipeline.py
+
+# Smaller run for testing
+python run_pipeline.py --quick
+
+# Re-evaluate using previously trained models
+python run_pipeline.py --resume
+
+# Run unit tests
+pytest -q
 ```
 
-Outputs go to `results/`: `metrics.json` and the figures in `results/figures/`.
+The full pipeline takes approximately 45 minutes on a laptop CPU.
+
+Results are saved in the `results/` directory, including `metrics.json`, trained models and figures in `results/figures/`.
 
 ## Repository structure
 
-```
+```text
 lcml/
-  simulate.py      light-curve simulator (7 classes, realistic cadence and noise)
-  preprocess.py    sequence and global features, padding and masking
-  periodicity.py   fast Lomb–Scargle, false-alarm probability, period matching
-  models.py        Temporal CNN and Transformer with continuous-time encoding
-  train.py         training loop and inference helpers
-  uncertainty.py   MC dropout, uncertainty decomposition, ECE, temperature scaling
-  anomaly.py       Mahalanobis, Isolation Forest and softmax anomaly scores
-  transients.py    unsupervised transient detector
-  plots.py         figures
-run_pipeline.py    end-to-end experiment
-tests/             unit tests
-results/           metrics and figures from the full run
+  simulate.py      Light-curve simulation
+  preprocess.py    Feature extraction, padding and masking
+  periodicity.py   Lomb–Scargle period finding
+  models.py        Temporal CNN and Transformer
+  train.py         Training and inference
+  uncertainty.py   MC dropout and calibration
+  anomaly.py       Anomaly-detection methods
+  transients.py    Transient detection
+  plots.py         Visualisation
+
+run_pipeline.py    Main experiment pipeline
+tests/             Unit tests
+results/           Metrics, trained models and figures
 ```
 
-## Limitations and next steps
+## Limitations and possible improvements
 
-- **Simulated data:** the models are trained and evaluated on simulated data. The next step is real survey data, such as the PLAsTiCC / ELAsTiCC challenge sets or ZTF light curves. That needs multi-band inputs, which both architectures can take as extra input channels.
-- **Uncertainty:** MC dropout is a cheap approximation. Deep ensembles or SWAG would probably give better epistemic uncertainty, given how weakly mutual information detects the unseen class here.
-- **Period finding:** adding a multi-harmonic or box-least-squares periodogram would remove the half-period aliasing for eclipsing binaries.
+There are a few limitations to this project that I would like to address in future work:
+
+- **Simulated data:** The current models are trained and evaluated on simulated light curves. Testing them on real survey data, such as PLAsTiCC, ELAsTiCC or ZTF observations, would be an important next step. This would also require extending the input representation to handle multi-band observations.
+- **Uncertainty estimation:** MC dropout is a relatively simple approximation. Deep ensembles or SWAG could provide alternative estimates of epistemic uncertainty, particularly since mutual information was not very effective at identifying the unseen class in these experiments.
+- **Period finding:** A multi-harmonic periodogram or box-least-squares method could help address the half-period aliasing observed for eclipsing binaries.
 
 ## License
+
 MIT
