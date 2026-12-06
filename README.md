@@ -1,5 +1,7 @@
 # Machine Learning for Astronomical Light Curves
 
+This project is built upon an older project that was a part of training offered by the University of Sydney called Data Analysis in Astronomy. I have updated some things and reuploaded it here. 
+
 This project classifies **simulated**, irregularly sampled light curves with a 1D temporal CNN and a small Transformer. On the same data it also tests:
 
 - whether Monte Carlo dropout and temperature scaling make the predicted probabilities more reliable
