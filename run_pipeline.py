@@ -37,6 +37,15 @@ def log(msg: str) -> None:
     print(msg, flush=True)
 
 
+def bootstrap_accuracy_ci(pred: np.ndarray, y: np.ndarray, seed: int, n_boot: int = 2000) -> list:
+    """95 % bootstrap confidence interval of test accuracy (resampling test objects)."""
+    rng = np.random.default_rng(seed)
+    correct = (pred == y).astype(float)
+    idx = rng.integers(0, len(y), size=(n_boot, len(y)))
+    accs = correct[idx].mean(1)
+    return [float(np.percentile(accs, 2.5)), float(np.percentile(accs, 97.5))]
+
+
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--n-per-class", type=int, default=1200, help="light curves per known class (all splits)")
@@ -76,6 +85,14 @@ def main() -> None:
     test_lc = generate_dataset(classes, n_test, args.seed + 2)
     ood_lc = generate_dataset(OOD_CLASSES, args.n_ood, args.seed + 3)
     log(f"      train {len(train_lc)}  val {len(val_lc)}  test {len(test_lc)}  unseen-class {len(ood_lc)}")
+    metrics["dataset"] = {
+        split: {c: sum(lc.label == c for lc in lcs) for c in classes + OOD_CLASSES if any(lc.label == c for lc in lcs)}
+        for split, lcs in (("train", train_lc), ("val", val_lc), ("test", test_lc), ("test_unseen", ood_lc))
+    }
+    metrics["dataset"]["note"] = (
+        "Each split is an independent simulation (different random seed); no light curve appears in more than one split. "
+        "All splits come from the same simulator, so the test set has no distribution shift."
+    )
 
     log("[2/7] Lomb-Scargle periodograms + features ...")
     freqs = frequency_grid()
@@ -103,6 +120,7 @@ def main() -> None:
     rf_pred = rf.predict(test.g)
     cls_metrics["Random forest (global features only)"] = {
         "accuracy": accuracy_score(test.y, rf_pred),
+        "accuracy_95ci": bootstrap_accuracy_ci(rf_pred, test.y, args.seed),
         "macro_f1": f1_score(test.y, rf_pred, average="macro"),
     }
 
@@ -113,7 +131,7 @@ def main() -> None:
         weights = model_dir / f"{name.lower().replace(' ', '_')}.pt"
         history_file = model_dir / f"{name.lower().replace(' ', '_')}_history.json"
         if args.resume and weights.exists():
-            model.load_state_dict(torch.load(weights))
+            model.load_state_dict(torch.load(weights, weights_only=True))
             log(f"  {name}: loaded trained weights from {weights}")
             if history_file.exists():
                 histories[name] = json.loads(history_file.read_text())
@@ -127,6 +145,7 @@ def main() -> None:
         cms[name] = confusion_matrix(test.y, pred, labels=range(n_c))
         cls_metrics[name] = {
             "accuracy": accuracy_score(test.y, pred),
+            "accuracy_95ci": bootstrap_accuracy_ci(pred, test.y, args.seed),
             "macro_f1": f1_score(test.y, pred, average="macro"),
             "per_class_f1": dict(zip(classes, f1_score(test.y, pred, average=None).tolist())),
             "train_minutes": None if args.resume and weights.exists() else (time.time() - t0) / 60,
@@ -136,8 +155,6 @@ def main() -> None:
     metrics["classification"] = cls_metrics
     if len(histories) == len(models):
         plots.plot_training(histories, str(fig_dir / "training_curves.png"))
-    with open(out / "metrics_classification.json", "w") as f:
-        json.dump(cls_metrics, f, indent=2, default=float)
     plots.plot_confusion(cms, classes, str(fig_dir / "confusion_matrices.png"))
 
     # ------------------------------------------------- Bayesian uncertainty
@@ -152,21 +169,47 @@ def main() -> None:
         }
         det_probs = uncertainty.softmax(test_logits[name])
         temp = uncertainty.fit_temperature(val_logits[name], val.y)
-        curves = {
-            "Deterministic": uncertainty.calibration_curve(det_probs, test.y),
-            "MC dropout": uncertainty.calibration_curve(mc[name]["test"]["mean_probs"], test.y),
-            f"Temperature scaled (T={temp:.2f})": uncertainty.calibration_curve(uncertainty.softmax(test_logits[name] / temp), test.y),
+        variants = {
+            "Deterministic": det_probs,
+            "MC dropout": mc[name]["test"]["mean_probs"],
+            f"Temperature scaled (T={temp:.2f})": uncertainty.softmax(test_logits[name] / temp),
         }
-        mc_acc = accuracy_score(test.y, mc[name]["test"]["mean_probs"].argmax(1))
-        sel = uncertainty.selective_accuracy(mc[name]["test"]["mean_probs"], test.y, mc[name]["test"]["total"], reject)
-        selective[f"{name} (MC dropout entropy)"] = sel
+        curves = {k: uncertainty.calibration_curve(p, test.y) for k, p in variants.items()}
+        # Proper scoring rules: does calibration make the probabilities more reliable?
+        scoring = {
+            k: {
+                "accuracy": accuracy_score(test.y, p.argmax(1)),
+                "ece": curves[k][0],
+                "nll": uncertainty.negative_log_likelihood(p, test.y),
+                "brier": uncertainty.brier_score(p, test.y),
+            }
+            for k, p in variants.items()
+        }
+        # Does the uncertainty point at the mistakes? (AUROC for flagging misclassified objects)
+        det_wrong = det_probs.argmax(1) != test.y
+        mc_wrong = mc[name]["test"]["mean_probs"].argmax(1) != test.y
+        error_detection = {
+            "1 - max softmax (deterministic)": roc_auc_score(det_wrong, 1.0 - det_probs.max(1)),
+            "MC predictive entropy": roc_auc_score(mc_wrong, mc[name]["test"]["total"]),
+            "MC mutual information": roc_auc_score(mc_wrong, mc[name]["test"]["epistemic"]),
+        }
+        sel_mc = uncertainty.selective_accuracy(mc[name]["test"]["mean_probs"], test.y, mc[name]["test"]["total"], reject)
+        sel_det = uncertainty.selective_accuracy(det_probs, test.y, 1.0 - det_probs.max(1), reject)
+        selective[f"{name}: MC dropout entropy"] = sel_mc
+        selective[f"{name}: max softmax"] = sel_det
+        at = lambda s, f: float(s[np.argmin(np.abs(reject - f))])  # noqa: E731
         unc_metrics[name] = {
-            "mc_dropout_accuracy": mc_acc,
-            "ece": {k: v[0] for k, v in curves.items()},
             "temperature": temp,
-            "accuracy_rejecting_10pct_most_uncertain": float(sel[np.argmin(np.abs(reject - 0.1))]),
-            "accuracy_rejecting_20pct_most_uncertain": float(sel[np.argmin(np.abs(reject - 0.2))]),
+            "scoring_rules": scoring,
+            "misclassification_detection_auroc": error_detection,
+            "n_errors_test": int(det_wrong.sum()),
+            "selective_accuracy": {
+                "mc_entropy": {"reject_0": at(sel_mc, 0.0), "reject_10pct": at(sel_mc, 0.1), "reject_20pct": at(sel_mc, 0.2)},
+                "max_softmax": {"reject_0": at(sel_det, 0.0), "reject_10pct": at(sel_det, 0.1), "reject_20pct": at(sel_det, 0.2)},
+            },
         }
+        log(f"  {name}: scoring {json.dumps(scoring, default=float)}")
+        log(f"  {name}: error-detection AUROC {json.dumps(error_detection)}")
         if name == "Transformer":
             plots.plot_reliability(curves, str(fig_dir / "reliability_diagram.png"))
         log(f"  {name}: ECE " + ", ".join(f"{k} {v[0]:.4f}" for k, v in curves.items()))

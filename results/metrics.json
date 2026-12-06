@@ -6,15 +6,54 @@
     "mc_samples": 30,
     "seed": 42,
     "out": "results",
-    "quick": false
+    "quick": false,
+    "resume": true
+  },
+  "dataset": {
+    "train": {
+      "constant": 840,
+      "rr_lyrae": 840,
+      "cepheid": 840,
+      "eclipsing_binary": 840,
+      "supernova": 840,
+      "agn": 840
+    },
+    "val": {
+      "constant": 180,
+      "rr_lyrae": 180,
+      "cepheid": 180,
+      "eclipsing_binary": 180,
+      "supernova": 180,
+      "agn": 180
+    },
+    "test": {
+      "constant": 180,
+      "rr_lyrae": 180,
+      "cepheid": 180,
+      "eclipsing_binary": 180,
+      "supernova": 180,
+      "agn": 180
+    },
+    "test_unseen": {
+      "microlensing": 500
+    },
+    "note": "Each split is an independent simulation (different random seed); no light curve appears in more than one split. All splits come from the same simulator, so the test set has no distribution shift."
   },
   "classification": {
     "Random forest (global features only)": {
       "accuracy": 0.9861111111111112,
+      "accuracy_95ci": [
+        0.9787037037037037,
+        0.9935185185185185
+      ],
       "macro_f1": 0.9860765005058445
     },
     "Temporal CNN": {
       "accuracy": 0.9851851851851852,
+      "accuracy_95ci": [
+        0.9777777777777777,
+        0.9916666666666667
+      ],
       "macro_f1": 0.9851796623239911,
       "per_class_f1": {
         "constant": 0.997229916897507,
@@ -24,11 +63,15 @@
         "supernova": 0.9972144846796658,
         "agn": 1.0
       },
-      "train_minutes": 7.0114036202430725,
+      "train_minutes": null,
       "parameters": 143174
     },
     "Transformer": {
       "accuracy": 0.9685185185185186,
+      "accuracy_95ci": [
+        0.9574074074074074,
+        0.9787037037037037
+      ],
       "macro_f1": 0.9684979138705526,
       "per_class_f1": {
         "constant": 0.9643835616438357,
@@ -38,32 +81,92 @@
         "supernova": 0.9861495844875346,
         "agn": 0.957983193277311
       },
-      "train_minutes": 28.490338242053987,
+      "train_minutes": null,
       "parameters": 119430
     }
   },
   "uncertainty": {
     "Temporal CNN": {
-      "mc_dropout_accuracy": 0.9861111111111112,
-      "ece": {
-        "Deterministic": 0.01661662746358803,
-        "MC dropout": 0.025474508023924293,
-        "Temperature scaled (T=0.81)": 0.008905105347986539
-      },
       "temperature": 0.8147666454315186,
-      "accuracy_rejecting_10pct_most_uncertain": 0.9979423868312757,
-      "accuracy_rejecting_20pct_most_uncertain": 0.9988425925925926
+      "scoring_rules": {
+        "Deterministic": {
+          "accuracy": 0.9851851851851852,
+          "ece": 0.01661662746358803,
+          "nll": 0.05989523231983185,
+          "brier": 0.02813122729634587
+        },
+        "MC dropout": {
+          "accuracy": 0.9861111111111112,
+          "ece": 0.025474508023924293,
+          "nll": 0.06034404784440994,
+          "brier": 0.025625122321844
+        },
+        "Temperature scaled (T=0.81)": {
+          "accuracy": 0.9851851851851852,
+          "ece": 0.008905105347986539,
+          "nll": 0.05559578537940979,
+          "brier": 0.026510812199872565
+        }
+      },
+      "misclassification_detection_auroc": {
+        "1 - max softmax (deterministic)": 0.9209938909774436,
+        "MC predictive entropy": 0.9354616588419405,
+        "MC mutual information": 0.916056338028169
+      },
+      "n_errors_test": 16,
+      "selective_accuracy": {
+        "mc_entropy": {
+          "reject_0": 0.9861111111111112,
+          "reject_10pct": 0.9979423868312757,
+          "reject_20pct": 0.9988425925925926
+        },
+        "max_softmax": {
+          "reject_0": 0.9851851851851852,
+          "reject_10pct": 0.9979423868312757,
+          "reject_20pct": 0.9976851851851852
+        }
+      }
     },
     "Transformer": {
-      "mc_dropout_accuracy": 0.9722222222222222,
-      "ece": {
-        "Deterministic": 0.028317426945324294,
-        "MC dropout": 0.04510955344195717,
-        "Temperature scaled (T=0.81)": 0.014697855021114668
-      },
       "temperature": 0.810815155506134,
-      "accuracy_rejecting_10pct_most_uncertain": 0.9907407407407407,
-      "accuracy_rejecting_20pct_most_uncertain": 0.9965277777777778
+      "scoring_rules": {
+        "Deterministic": {
+          "accuracy": 0.9685185185185186,
+          "ece": 0.028317426945324294,
+          "nll": 0.11905417591333389,
+          "brier": 0.05482645353807398
+        },
+        "MC dropout": {
+          "accuracy": 0.9722222222222222,
+          "ece": 0.04510955344195717,
+          "nll": 0.12271104007959366,
+          "brier": 0.05475628803985566
+        },
+        "Temperature scaled (T=0.81)": {
+          "accuracy": 0.9685185185185186,
+          "ece": 0.014697855021114668,
+          "nll": 0.11218176782131195,
+          "brier": 0.05214722555853371
+        }
+      },
+      "misclassification_detection_auroc": {
+        "1 - max softmax (deterministic)": 0.9243898324148014,
+        "MC predictive entropy": 0.925968253968254,
+        "MC mutual information": 0.913873015873016
+      },
+      "n_errors_test": 34,
+      "selective_accuracy": {
+        "mc_entropy": {
+          "reject_0": 0.9722222222222222,
+          "reject_10pct": 0.9907407407407407,
+          "reject_20pct": 0.9965277777777778
+        },
+        "max_softmax": {
+          "reject_0": 0.9685185185185186,
+          "reject_10pct": 0.9907407407407407,
+          "reject_20pct": 0.9953703703703703
+        }
+      }
     }
   },
   "anomaly_detection_auroc": {
@@ -118,5 +221,5 @@
     "false_positive_rate_test": 0.051111111111111114,
     "median_peak_time_error_days": 1.8135511459574616
   },
-  "runtime_minutes": 46.781707660357156
+  "runtime_minutes": 15.13248263200124
 }

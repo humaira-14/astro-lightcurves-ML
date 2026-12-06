@@ -81,6 +81,17 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray) -> float:
     return float(log_t.exp().item())
 
 
+def negative_log_likelihood(probs: np.ndarray, y: np.ndarray) -> float:
+    """Mean negative log-likelihood of the true class (a proper scoring rule)."""
+    return float(-np.mean(np.log(probs[np.arange(len(y)), y] + EPS)))
+
+
+def brier_score(probs: np.ndarray, y: np.ndarray) -> float:
+    """Multi-class Brier score: mean squared error against the one-hot target."""
+    onehot = np.eye(probs.shape[1])[y]
+    return float(np.mean(np.sum((probs - onehot) ** 2, axis=1)))
+
+
 def selective_accuracy(probs: np.ndarray, y: np.ndarray, uncertainty: np.ndarray, reject_fracs: np.ndarray) -> np.ndarray:
     """Accuracy on the retained objects after rejecting the most uncertain ones."""
     order = np.argsort(uncertainty)  # most certain first

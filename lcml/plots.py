@@ -144,9 +144,14 @@ def plot_reliability(curves: Dict[str, tuple], path: str) -> None:
 
 
 def plot_selective(fracs: np.ndarray, accs: Dict[str, np.ndarray], path: str) -> None:
-    fig, ax = plt.subplots(figsize=(5.6, 4.2))
-    for color, (name, a) in zip(SERIES, accs.items()):
-        ax.plot(100 * fracs, a, color=color, label=name)
+    """accs: '<model>: <score>' -> accuracy curve. Colour = model, line style = score."""
+    fig, ax = plt.subplots(figsize=(6.2, 4.4))
+    models = list(dict.fromkeys(k.split(":")[0] for k in accs))
+    styles = {}
+    for name, a in accs.items():
+        model, score = (s.strip() for s in name.split(":", 1))
+        ls = styles.setdefault(score, ["-", "--", ":"][len(styles)])
+        ax.plot(100 * fracs, a, color=SERIES[models.index(model)], linestyle=ls, label=name)
     ax.set(title="Accuracy after rejecting uncertain objects", xlabel="Most uncertain objects rejected [%]", ylabel="Accuracy")
     ax.legend()
     fig.tight_layout()
